@@ -463,6 +463,28 @@ ans: diff(expr, x);</text></questionvariables>
 </prt>
 SYS;
 
+    // KC診断版のプロンプト追加規則 v2（実験用。generate_one() の $promptrules に 'v2' を渡したときだけ付く）。
+    // 前回の再検証実験（ジョブ123〜140）で、LLMが書いた判定式がMaximaで true/false にならず、またエラーになって
+    // 落ちた実例から、Maximaの評価の落とし穴だけを抜き出した。実際の挙動は goemaxima で確認済み:
+    //   ans1 != 1      -> 「ans1の階乗 = 1」という等式になる（!= は比較ではない）
+    //   ans1 = 1/2     -> 等式 1/2 = 1/2 のまま（true にならない）。is(equal(ans1, 1/2)) は true
+    //   freeof(+, ans1)-> 構文エラー
+    //   part/op(3)     -> 答えが数値のとき「argument must be a non-atomic expression」エラー
+    private const SYSTEM_KC_MAXIMA_RULES_V2 = <<<'SYS'
+
+【判定式（sans）をMaximaで書くときの注意（必ず守ること。守らないと CAS 検証でエラーになる）】
+1. 判定式は、true か false になる式にする。`ans1 = 値` や `op(ans1) = "+"` のように `=` だけで書くと、
+   等式（式の形）のままで true にならない。比較は `is(equal(ans1, 値))`、`is(op(ans1) = "+")` のように
+   `is( )` で包む。`and` / `or` でつなぐときも、各条件を `is( )` か、`not freeof(...)` のように
+   true/false を返す関数にする。
+2. 「等しくない」は `#` を使う（例: `is(ans1 # 1)`）。`!=` は Maxima の比較ではない（`ans1 != 1` は
+   「ans1 の階乗 = 1」という無意味な式になる）。
+3. 演算子を関数の引数に書かない。`freeof(+, ans1)` は構文エラーになる。演算の種類は `op(ans1)` で調べる。
+4. 判定式は、どんな答え（数値だけの答え、「A and B」の形の答え、方程式、式）を ans1 に入れてもエラーに
+   ならないこと。`op`・`part`・`rhs`・`lhs` は、答えが数値や変数だけ（原子）のときエラーになる。
+   使う前に `not atom(ans1) and ...` と確かめる（`and` は左から評価され、左が false なら右は評価されない）。
+SYS;
+
     private const SYSTEM_ALL_NODES_SELFCHECK = <<<'SYS'
 
 【KC診断ノードの判定式の自己チェック（出力前に必ず実施すること）】
@@ -612,6 +634,7 @@ SYS;
      * @param string $lasterror  直前の試行のCAS検証エラー内容。空でなければ再生成時にLLMへ伝える。
      * @param array $examples  Step 6 RAG: この問題に類似した過去の良問（rag_search::search()の結果）
      * @param string $mode  'early_exit'（既定）または'all_nodes'（KC診断版）。run()のモード引数を参照。
+     * @param string $promptrules KC診断版のみ。'v2' で判定式のMaximaの注意書きをプロンプトに足す（実験用。空=既定）。
      * @return array [xml, cot]
      *
      * public: run() が全問一括生成に使うほか、呼び出し元タスク（KC診断版）が
@@ -619,7 +642,7 @@ SYS;
      */
     public function generate_one(
         string $api_key, array $problem, int $num, array $wronganswers, string $name = '', string $lasterror = '',
-        array $examples = [], string $mode = 'early_exit'
+        array $examples = [], string $mode = 'early_exit', string $promptrules = ''
     ): array {
         $qtype     = $problem['question_type'] ?? 'other';
         $variables = $problem['variables']     ?? ['x'];
@@ -672,7 +695,7 @@ SYS;
         $user_msg .= self::build_rag_block($examples);
 
         $body = json_encode([
-            'system_instruction' => ['parts' => [['text' => self::build_system($mode)]]],
+            'system_instruction' => ['parts' => [['text' => self::build_system($mode, $promptrules)]]],
             'contents'           => [['parts' => [['text' => $user_msg]]]],
             'generationConfig'   => ['temperature' => 0.1],
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -840,11 +863,14 @@ SYS;
      * システムプロンプト全体を組み立てる。
      *
      * @param string $mode 'early_exit'（既定）または'all_nodes'
+     * @param string $promptrules KC診断版（all_nodes）のみ。'v2' で判定式のMaximaの注意書きを足す。空なら既定のまま。
      */
-    private static function build_system(string $mode): string {
+    private static function build_system(string $mode, string $promptrules = ''): string {
         $rules = $mode === 'all_nodes' ? self::SYSTEM_ALL_NODES : self::SYSTEM_EARLY_EXIT;
         $selfcheck = $mode === 'all_nodes' ? self::SYSTEM_ALL_NODES_SELFCHECK : '';
-        return self::SYSTEM_BASE . $rules . $selfcheck . "\n" . self::SYSTEM_TEMPLATE;
+        // 追加規則は、KC診断版で明示的に指定したときだけ付ける（既定のプロンプトは変えない）。
+        $extra = ($mode === 'all_nodes' && $promptrules === 'v2') ? self::SYSTEM_KC_MAXIMA_RULES_V2 : '';
+        return self::SYSTEM_BASE . $rules . $extra . $selfcheck . "\n" . self::SYSTEM_TEMPLATE;
     }
 
     /**

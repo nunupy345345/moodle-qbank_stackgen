@@ -39,7 +39,8 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
             if ($profile) {
                 // この実行で、どの検証条件の扱いにしたか（再検証実験用。何も指定しなければ記録しない）。
                 \qbank_stackgen\local\event_log::log($jobid, 'kc', 'kc_profile', json_encode(
-                    ['label' => (string)($data->kc_profile ?? '')] + $profile, JSON_UNESCAPED_UNICODE));
+                    ['label' => (string)($data->kc_profile ?? ''), 'prompt' => $this->prompt_rules_from_custom_data()]
+                    + $profile, JSON_UNESCAPED_UNICODE));
             }
         }
         try {
@@ -60,6 +61,15 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
         $data = $this->get_custom_data();
         $rules = (array)($data->kc_rules ?? []);
         return array_filter($rules, fn($v) => in_array($v, ['error', 'warn', 'ignore'], true));
+    }
+
+    /**
+     * カスタムデータの kc_prompt（'v2' など）を返す。指定がなければ空文字＝これまでと同じプロンプト。
+     */
+    private function prompt_rules_from_custom_data(): string {
+        $data = $this->get_custom_data();
+        $v = (string)($data->kc_prompt ?? '');
+        return in_array($v, ['v2'], true) ? $v : '';
     }
 
     /**
@@ -252,7 +262,7 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
                 try {
                     [$xml, $cot] = $generator->generate_one(
                         $apikey, $problems[$i], $i + 1, $wronganswers, $name,
-                        $problemerror[$i], $ragresults[$i] ?? [], 'all_nodes');
+                        $problemerror[$i], $ragresults[$i] ?? [], 'all_nodes', $this->prompt_rules_from_custom_data());
                     $debugxml[$i] = $xml;
                     $cots[$i]     = $cot;
                 } catch (\Throwable $e) {

@@ -25,7 +25,7 @@ require(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
 list($options, $unrecognized) = cli_get_params(
-    ['jobs' => '', 'from' => 0, 'to' => 0, 'profile' => '', 'rules' => '', 'source-status' => 'requires_manual_review',
+    ['jobs' => '', 'from' => 0, 'to' => 0, 'profile' => '', 'rules' => '', 'prompt' => '', 'source-status' => 'requires_manual_review',
      'dry-run' => false, 'help' => false],
     ['h' => 'help']
 );
@@ -41,6 +41,7 @@ if (!empty($options['help']) || $options['profile'] === '' || $options['rules'] 
     echo "Usage: php clone_kc_jobs.php (--jobs=125,126 | --from=123 [--to=140]) --profile=D --rules=c1=warn,c3=warn,c6=warn\n";
     echo "         [--source-status=requires_manual_review|approved|any] [--dry-run]\n\n";
     echo "  --profile  実験条件の名前（sourcefilename に #kc-relax-<profile> を付ける）\n";
+    echo "  --prompt   KC版のXML生成プロンプトの追加規則（v2 など。省略=既定のプロンプト）\n";
     echo "  --rules    条件ごとの扱い。c1=旧①, c3=旧③, c6=旧⑥ を error / warn / ignore から選ぶ\n";
     echo "  --source-status  複製元にするジョブのKC版の状態（既定: requires_manual_review。any で全部）\n";
     exit(empty($options['help']) ? 1 : 0);
@@ -49,6 +50,11 @@ if (!empty($options['help']) || $options['profile'] === '' || $options['rules'] 
 $profile = trim($options['profile']);
 if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/', $profile)) {
     cli_error('--profile は英数字・_・- の20文字以内にしてください。');
+}
+
+$prompt = trim($options['prompt']);
+if ($prompt !== '' && !in_array($prompt, ['v2'], true)) {
+    cli_error('--prompt は v2 のみ指定できます。');
 }
 
 $rules = [];
@@ -128,9 +134,11 @@ foreach ($sources as $src) {
     \qbank_stackgen\local\event_log::log((int)$newid, 'kc', 'kc_clone', 'src=' . $src->id . ' profile=' . $profile);
 
     $task = new \qbank_stackgen\task\generate_stack_question_kc();
-    $task->set_custom_data(['jobid' => $newid, 'kc_profile' => $profile, 'kc_rules' => $rules]);
+    $task->set_custom_data(
+        ['jobid' => $newid, 'kc_profile' => $profile, 'kc_rules' => $rules]
+        + ($prompt !== '' ? ['kc_prompt' => $prompt] : []));
     \core\task\manager::queue_adhoc_task($task, true);
 }
 
 echo ($dryrun ? '対象（未作成のまま）: ' : '作成してキューしました: ') . "{$made} 件（profile={$profile} "
-    . json_encode($rules) . "）\n";
+    . json_encode($rules) . ($prompt !== '' ? " prompt={$prompt}" : '') . "）\n";
