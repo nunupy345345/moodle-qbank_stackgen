@@ -39,7 +39,8 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
             if ($profile) {
                 // この実行で、どの検証条件の扱いにしたか（再検証実験用。何も指定しなければ記録しない）。
                 \qbank_stackgen\local\event_log::log($jobid, 'kc', 'kc_profile', json_encode(
-                    ['label' => (string)($data->kc_profile ?? ''), 'prompt' => $this->prompt_rules_from_custom_data()]
+                    ['label' => (string)($data->kc_profile ?? ''), 'prompt' => $this->prompt_rules_from_custom_data(),
+                        'detail' => $this->detail_from_custom_data() ? 'v2' : '']
                     + $profile, JSON_UNESCAPED_UNICODE));
             }
         }
@@ -66,6 +67,11 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
     /**
      * カスタムデータの kc_prompt（'v2' など）を返す。指定がなければ空文字＝これまでと同じプロンプト。
      */
+    private function detail_from_custom_data(): bool {
+        $data = $this->get_custom_data();
+        return (string)($data->kc_detail ?? '') === 'v2';
+    }
+
     private function prompt_rules_from_custom_data(): string {
         $data = $this->get_custom_data();
         $v = (string)($data->kc_prompt ?? '');
@@ -287,6 +293,9 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
                     $vopts = ['mode' => 'kc_chain', 'variants' => $variants];
                     if ($rules) {
                         $vopts['rules'] = $rules;
+                    }
+                    if ($this->detail_from_custom_data()) {
+                        $vopts['detail'] = true;
                     }
                     $result = $validator->validate_one($debugxml[$i], $i + 1, $vopts);
                     if ($rules) {

@@ -69,6 +69,8 @@ class maxima_validator {
      *                         検証する。variants は KC診断ノードと同じ順序で並んだ「そのKCだけが欠けた答え」のMaxima式。
      *                         'rules' => ['c1' => 'warn', ...] で、旧①(c1)・旧③(c3)・旧⑥(c6)の扱いを
      *                         error（既定。違反は検証NG）/ warn（違反を警告として返し、通す）/ ignore（無視）から選べる。
+     *                         'detail' => true で、旧②（そのKCだけが欠けた答えで偽にならない）のエラー文に、
+     *                         正答・その誤答をMaximaが評価した実際の値と、そのノードの判定の一覧を添える（実験用。既定は添えない）。
      * @return array{valid: bool, errors: string[]}
      * @throws \moodle_exception goemaximaとの通信エラーのとき
      */
@@ -138,7 +140,7 @@ class maxima_validator {
         if (($options['mode'] ?? '') === 'kc_chain') {
             return $this->validate_kc_chain(
                 $question, $qnum, $qvtext, $tavar, array_values((array)($options['variants'] ?? [])),
-                (array)($options['rules'] ?? []));
+                (array)($options['rules'] ?? []), !empty($options['detail']));
         }
 
         // 誤答例変数名を抽出（正答以外の代入先。早期終了型/従来版・RAGなし版用）。
@@ -269,7 +271,8 @@ class maxima_validator {
      * @return string[] エラーメッセージ（なければ空配列）
      */
     private function validate_kc_chain(
-        \DOMElement $question, int $qnum, string $qvtext, string $tavar, array $variants, array $rules = []
+        \DOMElement $question, int $qnum, string $qvtext, string $tavar, array $variants, array $rules = [],
+        bool $detail = false
     ): array {
         $prts = $question->getElementsByTagName('prt');
         if ($prts->length === 0) {
@@ -350,11 +353,13 @@ class maxima_validator {
             [$var, $vardetail] = $this->kc_chain_test($qvtext, $sans, $tans, '(' . $variants[$k] . ')');
             if ($var === 'true') {
                 $errors[] = "問題{$qnum}: {$label}（判定式 {$sans} = {$tans}）が、そのKCだけが欠けた答え {$variants[$k]} でも"
-                    . "真になります（KCの欠落を区別できません）。その答えでは偽になる判定式にしてください";
+                    . "真になります（KCの欠落を区別できません）。その答えでは偽になる判定式にしてください"
+                    . ($detail ? $this->kc_chain_detail($qvtext, $sans, $tans, $reference, $variants, $k) : '');
                 continue;
             } else if ($var !== 'false') {
                 $errors[] = "問題{$qnum}: {$label}（判定式 {$sans} = {$tans}）を、そのKCだけが欠けた答え {$variants[$k]} で"
-                    . "判定できませんでした（応答: " . ($vardetail !== '' ? $vardetail : $var) . "）";
+                    . "判定できませんでした（応答: " . ($vardetail !== '' ? $vardetail : $var) . "）"
+                    . ($detail ? $this->kc_chain_detail($qvtext, $sans, $tans, $reference, $variants, $k) : '');
                 continue;
             }
 
@@ -431,6 +436,34 @@ class maxima_validator {
         }
 
         return $errors;
+    }
+
+    /**
+     * 旧②のエラー文に添える詳細。LLMは、自分の判定式がMaximaでどう評価されるか（小数と分数の違い、展開された形など）を
+     * 知らないため、「何を入れて何が返ったか」を見せて、次の試行で直せるようにする。
+     *   1. 正答と、そのKCだけが欠けた答えを、Maximaが評価した実際の値（展開した形）
+     *   2. このノードの判定が、正答・各誤答でどうなったか（偽になるべき誤答で真だと「←偽にすべき」）
+     * 追加のCAS呼び出しは、旧②で落ちたときだけ（ノードごとに、誤答の数 + 3回ほど）。
+     */
+    private function kc_chain_detail(
+        string $qvtext, string $sans, string $tans, string $reference, array $variants, int $own
+    ): string {
+        $correctvalue = $this->kc_chain_answer_value($qvtext, $reference);
+        $ownvalue = $this->kc_chain_answer_value($qvtext, '(' . $variants[$own] . ')');
+        $label = fn(string $r) => $r === 'true' ? '真' : ($r === 'false' ? '偽' : '判定不能');
+
+        [$r] = $this->kc_chain_test($qvtext, $sans, $tans, $reference);
+        $rows = ['正答=' . $label($r)];
+        foreach ($variants as $j => $variant) {
+            [$r] = $this->kc_chain_test($qvtext, $sans, $tans, '(' . $variant . ')');
+            $mark = $j === $own ? ($r === 'false' ? '' : '←偽にすべき') : '';
+            $rows[] = '誤答' . ($j + 1) . ($j === $own ? '（このKC）' : '') . '=' . $label($r) . $mark;
+        }
+
+        return '。Maximaが評価した実際の値: 正答 ' . ($correctvalue !== '' ? $correctvalue : '(取得できず)')
+            . '、このKCだけが欠けた答え ' . ($ownvalue !== '' ? $ownvalue : '(取得できず)')
+            . '（この形で、正答では真・この誤答では偽になる判定式にすること）。'
+            . 'このノードの判定の一覧: ' . implode('、', $rows);
     }
 
     /**
