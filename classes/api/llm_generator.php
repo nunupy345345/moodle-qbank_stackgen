@@ -15,6 +15,11 @@ class llm_generator {
 
     private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
+    // 1回の呼び出しのタイムアウト（秒）。既定の90秒だと、思考トークンが多い呼び出しが途中で打ち切られて
+    // やり直しになる（再検証実験のStage 4で、成功した200件のうち45件が1回以上やり直し、8問のジョブが
+    // タイムアウトで落ちた）。gemini_http_client は最大3回試すので、最悪でも 3 × この秒数 待つ。
+    private const API_TIMEOUT_SEC = 240;
+
     private const SYSTEM_BASE = <<<'SYS'
 あなたはMoodle STACK問題XMLを生成する専門家です。
 ユーザーから数学問題の情報と、教員が確定した誤答例・フィードバックのリストを受け取り、以下のルールに従って
@@ -702,7 +707,7 @@ SYS;
 
         $url = self::ENDPOINT . '?key=' . urlencode($api_key);
 
-        $response = gemini_http_client::post($url, $body, "problem #{$num}");
+        $response = gemini_http_client::post($url, $body, "problem #{$num}", self::API_TIMEOUT_SEC);
 
         $decoded  = json_decode($response, true);
         $raw_text = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? '';
