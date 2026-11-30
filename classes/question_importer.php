@@ -28,6 +28,43 @@ class question_importer {
     const CATEGORY_MARKER_HUMAN = 'qbank_stackgen_survey_human_category';
 
     /**
+     * 登録（Stage 6）と同じ qformat_xml のパースだけを行い、パースできるかを確かめる。DBには何も書かない。
+     *
+     * @param string $questionxml 1問分の <question> 要素（または <quiz> で包んだXML）
+     * @param int $courseid コースID
+     * @return string|null パースできなければ、その例外メッセージ。できれば null
+     */
+    public static function parse_check(string $questionxml, int $courseid): ?string {
+        global $CFG;
+        require_once($CFG->libdir . '/questionlib.php');
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+        if (stripos($questionxml, '<quiz') === false) {
+            $questionxml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<quiz>\n"
+                . preg_replace('/^\s*<\?xml[^>]*\?>/', '', $questionxml) . "\n</quiz>";
+        }
+        try {
+            $qformat = new \qformat_xml();
+            $qformat->setContexts([\context_course::instance($courseid)]);
+            $qformat->setCourse(get_course($courseid));
+            $qformat->setCatfromfile(false);
+            $qformat->setContextfromfile(false);
+            $qformat->setStoponerror(true);
+            ob_start();
+            try {
+                $questions = $qformat->readquestions([$questionxml]);
+            } finally {
+                ob_end_clean();
+            }
+            if (empty($questions)) {
+                return '問題バンクの形式で読み取れる問題がありません';
+            }
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+        return null;
+    }
+
+    /**
      * @param \stdClass $job qbank_stackgen_jobs の1レコード（xml_result/courseidが必須）
      * @param string $categorymarker 登録先カテゴリのidnumber（CATEGORY_MARKER系の定数）。
      *                                省略時は従来版・RAGなし版共通のカテゴリ。

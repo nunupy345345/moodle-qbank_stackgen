@@ -309,6 +309,17 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
                     continue;
                 }
                 if ($result['valid']) {
+                    // 登録（Stage 6）と同じパースで確かめ、失敗はLLMに返してリトライさせる（読み取りのみ）。
+                    $courseid = (int)$DB->get_field('qbank_stackgen_jobs', 'courseid', ['id' => $jobid]);
+                    $parseerr = \qbank_stackgen\question_importer::parse_check($debugxml[$i], $courseid);
+                    if ($parseerr !== null) {
+                        $result = ['valid' => false, 'errors' => [
+                            "問題" . ($i + 1) . ": 問題バンクの形式で読み込めません（XMLの構造が誤りです。"
+                            . "例: <input> の中に <options> 要素を入れてはいけません。<options> は文字列の1行です）: "
+                            . \core_text::substr($parseerr, 0, 200)]];
+                    }
+                }
+                if ($result['valid']) {
                     $confirmedxml[$i] = $debugxml[$i];
                     continue;
                 }
