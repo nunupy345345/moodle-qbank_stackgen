@@ -75,7 +75,7 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
     private function prompt_rules_from_custom_data(): string {
         $data = $this->get_custom_data();
         $v = (string)($data->kc_prompt ?? '');
-        $names = array_filter(array_map('trim', explode(',', $v)), fn($n) => in_array($n, ['v2', 'xml'], true));
+        $names = array_filter(array_map('trim', explode(',', $v)), fn($n) => in_array($n, ['v2', 'xml', 'xmlerr'], true));
         return implode(',', $names);
     }
 
@@ -292,6 +292,9 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
                     $variants = array_map(
                         fn($w) => (string)($w['expression'] ?? ''), $feedbackproblems[$i]['wronganswers'] ?? []);
                     $vopts = ['mode' => 'kc_chain', 'variants' => $variants];
+                    if (in_array('xmlerr', explode(',', $this->prompt_rules_from_custom_data()), true)) {
+                        $vopts['parsedetail'] = true;
+                    }
                     if ($rules) {
                         $vopts['rules'] = $rules;
                     }

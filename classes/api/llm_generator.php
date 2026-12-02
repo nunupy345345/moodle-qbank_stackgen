@@ -490,14 +490,19 @@ SYS;
    使う前に `not atom(ans1) and ...` と確かめる（`and` は左から評価され、左が false なら右は評価されない）。
 SYS;
 
-    // XML構造の追加規則（'xml'）。実験で、<input> の <options> の中に要素を入れて登録に失敗した例（130件中3件）に対応する。
+    // XML構造の追加規則（'xml'）。(1) 実験で、<input> の <options> の中に要素を入れて登録に失敗した例（130件中3件）に対応する。
     // STACK公式ガイド（docs/references/stack_essentials.md）の「text系以外の項目は値を直接書く」「options は checkvars:1 のような文字列」に基づく。
+    // (2) falsefeedback/truefeedback の <text> の閉じ忘れ（最初の出力の13%が整形式でなかった）。ガイドの「truefeedback と falsefeedback は <text> で包む」に基づく。
     private const SYSTEM_KC_XML_RULES = <<<'SYS'
 
 【XMLの書き方の注意】
 - <input> の <options> は、文字列を直接書く項目である。空のままにするか、`checkvars:1` のような文字列だけを書く。
   <options> の中に <answertest> や <testoptions> などの子要素を入れてはならない（問題バンクに登録できなくなる）。
   Answer Test の指定は、<prt> の <node> の中の <answertest> と <testoptions> に書く。
+- <truefeedback> と <falsefeedback> は、内容を <text> で包む。<text> を必ず閉じる。
+  誤: <falsefeedback format="html"><text><![CDATA[<p>…</p>]]></falsefeedback>
+  正: <falsefeedback format="html"><text><![CDATA[<p>…</p>]]></text></falsefeedback>
+  内容が空のときも、<falsefeedback format="html"><text></text></falsefeedback> と書く。
 SYS;
 
     private const SYSTEM_ALL_NODES_SELFCHECK = <<<'SYS'

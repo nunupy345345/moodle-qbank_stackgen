@@ -10,7 +10,7 @@
  * 結果は --out の JSON Lines に追記する（1行=1回の生成）。
  *
  * 実行例（8並列）:
- *   php prompt_ab_xml.php --from=123 --to=140 --reps=4 --shard=0 --of=8 --out=/tmp/ab_0.jsonl
+ *   php prompt_ab_xml.php --from=123 --to=140 --reps=4 --shard=0 --of=8 --arms=A,C --retry --out=/tmp/ab_0.jsonl
  *
  * @package    qbank_stackgen
  */
@@ -21,7 +21,7 @@ require(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
 list($options, $unrecognized) = cli_get_params(
-    ['from' => 0, 'to' => 0, 'reps' => 1, 'shard' => 0, 'of' => 1, 'out' => '', 'arms' => 'A,B', 'limit' => 0, 'help' => false],
+    ['from' => 0, 'to' => 0, 'reps' => 1, 'shard' => 0, 'of' => 1, 'out' => '', 'arms' => 'A,C', 'limit' => 0, 'retry' => false, 'help' => false],
     ['h' => 'help']
 );
 if ($unrecognized || !empty($options['help']) || $options['out'] === '' || empty($options['from'])) {
@@ -71,8 +71,9 @@ foreach ($work as $idx => $w) {
     }
     $row = ['job' => $w['job'], 'q' => $w['q'], 'rep' => $w['rep'], 'arm' => $w['arm']];
     try {
-        [$xml, $cot] = $generator->generate_one($apikey, $w['problem'], $w['q'] + 1, $w['wa'], $w['name'], '', $w['rag'], 'all_nodes',
-            $w['arm'] === 'B' ? 'xml' : '');
+        // A=規則なし、B=規則 xml（<options>の注意のみだった旧版の記録。現在の xml は <text> の閉じ忘れの注意も含む）、C=現在の xml。
+        $rules = in_array($w['arm'], ['B', 'C'], true) ? 'xml' : '';
+        [$xml, $cot] = $generator->generate_one($apikey, $w['problem'], $w['q'] + 1, $w['wa'], $w['name'], '', $w['rag'], 'all_nodes', $rules);
         $dom = new \DOMDocument();
         $wellformed = @$dom->loadXML($xml);
         $nested = false;
@@ -89,6 +90,19 @@ foreach ($work as $idx => $w) {
         }
         $row += ['ok' => true, 'wellformed' => (bool)$wellformed, 'nested_options' => $nested,
             'parse_error' => $wellformed ? \qbank_stackgen\question_importer::parse_check($xml, $w['course']) : 'malformed', 'len' => strlen($xml)];
+        // --retry: 整形式でない出力に、エラー文だけを変えて1回ずつ再生成させ、直るかを見る（plain=従来の文、detail=誤りの位置つき）。
+        if (!$wellformed && !empty($options['retry'])) {
+            foreach (['plain' => false, 'detail' => true] as $label => $detail) {
+                try {
+                    $msg = \qbank_stackgen\api\maxima_validator::xml_parse_message($xml, $w['q'] + 1, $detail);
+                    [$xml2, ] = $generator->generate_one($apikey, $w['problem'], $w['q'] + 1, $w['wa'], $w['name'], $msg, $w['rag'], 'all_nodes', $rules);
+                    $d2 = new \DOMDocument();
+                    $row["retry_{$label}_fixed"] = (bool)@$d2->loadXML($xml2);
+                } catch (\Throwable $e2) {
+                    $row["retry_{$label}_fixed"] = null;
+                }
+            }
+        }
     } catch (\Throwable $e) {
         $row += ['ok' => false, 'error' => \core_text::substr($e->getMessage(), 0, 200)];
     }

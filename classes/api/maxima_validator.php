@@ -60,6 +60,33 @@ class maxima_validator {
     }
 
     /**
+     * XMLが整形式でないときのエラー文。$detail なら、libxml が見つけた最初の誤りの行・列・周辺の文字列を添える（LLMが直しやすいように）。
+     */
+    public static function xml_parse_message(string $xml, int $qnum, bool $detail = false): string {
+        $base = "問題{$qnum}: 生成されたXMLがパースできません（整形式のXMLではありません）";
+        if (!$detail) {
+            return $base;
+        }
+        $prev = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $dom = new \DOMDocument();
+        @$dom->loadXML($xml);
+        $errs = libxml_get_errors();
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+        if (!$errs) {
+            return $base;
+        }
+        $e = $errs[0];
+        $lines = explode("\n", $xml);
+        $line = (string)($lines[max(0, $e->line - 1)] ?? '');
+        $col = max(0, (int)$e->column);
+        $snippet = trim(\core_text::substr($line, max(0, $col - 80), 160));
+        return $base . "。最初の誤り: " . trim($e->message) . "（{$e->line}行目、{$e->column}桁付近）。該当箇所: {$snippet} "
+            . "。開いたタグと閉じるタグが対応しているか確認してください（例: <text> を </text> で閉じ忘れていないか）。";
+    }
+
+    /**
      * 1問分の <question type="stack">...</question> ブロック単体を検証する。
      * KC診断版の部分リトライ（CAS検証に落ちた問題だけを再生成・再検証する）で使う。
      *
@@ -77,7 +104,7 @@ class maxima_validator {
     public function validate_one(string $questionxml, int $qnum, array $options = []): array {
         $dom = new \DOMDocument();
         if (!@$dom->loadXML($questionxml)) {
-            return ['valid' => false, 'errors' => ["問題{$qnum}: 生成されたXMLがパースできません（整形式のXMLではありません）"]];
+            return ['valid' => false, 'errors' => [self::xml_parse_message($questionxml, $qnum, !empty($options['parsedetail']))]];
         }
 
         $questions = $dom->getElementsByTagName('question');
