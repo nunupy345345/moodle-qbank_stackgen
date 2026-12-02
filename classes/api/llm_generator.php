@@ -646,6 +646,15 @@ SYS;
     }
 
     /**
+     * 積分範囲が指定された定積分か。`\int_` を含むか、「定積分」という語を含む（「不定積分」は除く）。
+     * 以前の `preg_match('/\\int\s*_|定積分/u', ...)` は、単引用符のせいで正規表現が `\int` となりコンパイルに失敗し、
+     * 常に偽だった（定積分が Int で判定されていた）。
+     */
+    public static function is_definite_integral(string $text): bool {
+        return preg_match('/\\\\int\s*_/u', $text) === 1 || preg_match('/(?<!不)定積分/u', $text) === 1;
+    }
+
+    /**
      * 1問分の STACK XML (<question> ブロック) を生成する。
      *
      * @param array $wronganswers  [['expression'=>..., 'misconception'=>..., 'feedback'=>...], ...]
@@ -676,7 +685,7 @@ SYS;
         [$answertest, $testopts] = $this->select_answer_test($qtype, $var);
         // 積分範囲が指定された定積分は答えが値なので、Int(原始関数の判定)ではなく AlgEquiv で判定する
         // （教員が作る定積分の問題もそうなっている）。
-        if ($qtype === 'integral' && preg_match('/\\int\s*_|定積分/u', $qtext . ' ' . $expr)) {
+        if ($qtype === 'integral' && self::is_definite_integral($qtext . ' ' . $expr)) {
             [$answertest, $testopts] = ['AlgEquiv', ''];
         }
 
