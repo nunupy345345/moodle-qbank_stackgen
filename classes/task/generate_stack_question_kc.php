@@ -75,7 +75,8 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
     private function prompt_rules_from_custom_data(): string {
         $data = $this->get_custom_data();
         $v = (string)($data->kc_prompt ?? '');
-        return in_array($v, ['v2'], true) ? $v : '';
+        $names = array_filter(array_map('trim', explode(',', $v)), fn($n) => in_array($n, ['v2', 'xml'], true));
+        return implode(',', $names);
     }
 
     /**

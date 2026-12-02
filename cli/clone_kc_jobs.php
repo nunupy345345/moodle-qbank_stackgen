@@ -41,7 +41,7 @@ if (!empty($options['help']) || $options['profile'] === '' || $options['rules'] 
     echo "Usage: php clone_kc_jobs.php (--jobs=125,126 | --from=123 [--to=140]) --profile=D --rules=c1=warn,c3=warn,c6=warn\n";
     echo "         [--source-status=requires_manual_review|approved|any] [--dry-run]\n\n";
     echo "  --profile  実験条件の名前（sourcefilename に #kc-relax-<profile> を付ける）\n";
-    echo "  --prompt   KC版のXML生成プロンプトの追加規則（v2 など。省略=既定のプロンプト）\n";
+    echo "  --prompt   KC版のXML生成プロンプトの追加規則（v2=Maximaの注意書き、xml=XMLの書き方の注意。カンマ区切り可。省略=既定のプロンプト）\n";
     echo "  --detail   旧②のエラー文に、Maximaが評価した実際の値と判定の一覧を添える（v2。省略=添えない）\n";
     echo "  --rules    条件ごとの扱い。c1=旧①, c3=旧③, c6=旧⑥ を error / warn / ignore から選ぶ\n";
     echo "  --source-status  複製元にするジョブのKC版の状態（既定: requires_manual_review。any で全部）\n";
@@ -54,8 +54,8 @@ if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/', $profile)) {
 }
 
 $prompt = trim($options['prompt']);
-if ($prompt !== '' && !in_array($prompt, ['v2'], true)) {
-    cli_error('--prompt は v2 のみ指定できます。');
+if ($prompt !== '' && array_diff(array_map('trim', explode(',', $prompt)), ['v2', 'xml'])) {
+    cli_error('--prompt は v2、xml（カンマ区切り可）のみ指定できます。');
 }
 
 $detail = trim($options['detail']);

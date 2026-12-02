@@ -490,6 +490,16 @@ SYS;
    使う前に `not atom(ans1) and ...` と確かめる（`and` は左から評価され、左が false なら右は評価されない）。
 SYS;
 
+    // XML構造の追加規則（'xml'）。実験で、<input> の <options> の中に要素を入れて登録に失敗した例（130件中3件）に対応する。
+    // STACK公式ガイド（docs/references/stack_essentials.md）の「text系以外の項目は値を直接書く」「options は checkvars:1 のような文字列」に基づく。
+    private const SYSTEM_KC_XML_RULES = <<<'SYS'
+
+【XMLの書き方の注意】
+- <input> の <options> は、文字列を直接書く項目である。空のままにするか、`checkvars:1` のような文字列だけを書く。
+  <options> の中に <answertest> や <testoptions> などの子要素を入れてはならない（問題バンクに登録できなくなる）。
+  Answer Test の指定は、<prt> の <node> の中の <answertest> と <testoptions> に書く。
+SYS;
+
     private const SYSTEM_ALL_NODES_SELFCHECK = <<<'SYS'
 
 【KC診断ノードの判定式の自己チェック（出力前に必ず実施すること）】
@@ -868,13 +878,18 @@ SYS;
      * システムプロンプト全体を組み立てる。
      *
      * @param string $mode 'early_exit'（既定）または'all_nodes'
-     * @param string $promptrules KC診断版（all_nodes）のみ。'v2' で判定式のMaximaの注意書きを足す。空なら既定のまま。
+     * @param string $promptrules KC診断版（all_nodes）のみ。'v2'（判定式のMaximaの注意書き）、'xml'（XMLの書き方の注意）をカンマ区切りで足す。空なら既定のまま。
      */
     private static function build_system(string $mode, string $promptrules = ''): string {
         $rules = $mode === 'all_nodes' ? self::SYSTEM_ALL_NODES : self::SYSTEM_EARLY_EXIT;
         $selfcheck = $mode === 'all_nodes' ? self::SYSTEM_ALL_NODES_SELFCHECK : '';
         // 追加規則は、KC診断版で明示的に指定したときだけ付ける（既定のプロンプトは変えない）。
-        $extra = ($mode === 'all_nodes' && $promptrules === 'v2') ? self::SYSTEM_KC_MAXIMA_RULES_V2 : '';
+        $extra = '';
+        if ($mode === 'all_nodes') {
+            $names = array_map('trim', explode(',', $promptrules));
+            $extra = (in_array('v2', $names, true) ? self::SYSTEM_KC_MAXIMA_RULES_V2 : '')
+                . (in_array('xml', $names, true) ? self::SYSTEM_KC_XML_RULES : '');
+        }
         return self::SYSTEM_BASE . $rules . $extra . $selfcheck . "\n" . self::SYSTEM_TEMPLATE;
     }
 
