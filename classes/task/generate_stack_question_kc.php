@@ -72,6 +72,11 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
         return (string)($data->kc_detail ?? '') === 'v2';
     }
 
+    private function thinking_from_custom_data(): string {
+        $v = (string)($this->get_custom_data()->kc_thinking ?? '');
+        return in_array($v, ['low', 'medium', 'high'], true) ? $v : '';
+    }
+
     private function prompt_rules_from_custom_data(): string {
         $data = $this->get_custom_data();
         $v = (string)($data->kc_prompt ?? '');
@@ -269,7 +274,7 @@ class generate_stack_question_kc extends \core\task\adhoc_task {
                 try {
                     [$xml, $cot] = $generator->generate_one(
                         $apikey, $problems[$i], $i + 1, $wronganswers, $name,
-                        $problemerror[$i], $ragresults[$i] ?? [], 'all_nodes', $this->prompt_rules_from_custom_data());
+                        $problemerror[$i], $ragresults[$i] ?? [], 'all_nodes', $this->prompt_rules_from_custom_data(), $this->thinking_from_custom_data());
                     $debugxml[$i] = $xml;
                     $cots[$i]     = $cot;
                 } catch (\Throwable $e) {

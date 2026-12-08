@@ -25,7 +25,7 @@ require(__DIR__ . '/../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
 
 list($options, $unrecognized) = cli_get_params(
-    ['jobs' => '', 'from' => 0, 'to' => 0, 'profile' => '', 'rules' => '', 'prompt' => '', 'detail' => '', 'source-status' => 'requires_manual_review',
+    ['jobs' => '', 'from' => 0, 'to' => 0, 'profile' => '', 'rules' => '', 'prompt' => '', 'detail' => '', 'thinking' => '', 'source-status' => 'requires_manual_review',
      'dry-run' => false, 'help' => false],
     ['h' => 'help']
 );
@@ -43,6 +43,7 @@ if (!empty($options['help']) || $options['profile'] === '' || $options['rules'] 
     echo "  --profile  実験条件の名前（sourcefilename に #kc-relax-<profile> を付ける）\n";
     echo "  --prompt   KC版のXML生成プロンプトの追加規則（v2=Maximaの注意書き、xml=XMLの書き方の注意、xmlerr=XMLがパースできないときのエラー文に誤りの位置を添える。カンマ区切り可。省略=既定のプロンプト）\n";
     echo "  --detail   旧②のエラー文に、Maximaが評価した実際の値と判定の一覧を添える（v2。省略=添えない）\n";
+    echo "  --thinking 思考レベル（low/medium/high）。gemini-3.5-flash-lite 向け。省略=指定しない\n";
     echo "  --rules    条件ごとの扱い。c1=旧①, c3=旧③, c6=旧⑥ を error / warn / ignore から選ぶ\n";
     echo "  --source-status  複製元にするジョブのKC版の状態（既定: requires_manual_review。any で全部）\n";
     exit(empty($options['help']) ? 1 : 0);
@@ -61,6 +62,11 @@ if ($prompt !== '' && array_diff(array_map('trim', explode(',', $prompt)), ['v2'
 $detail = trim($options['detail']);
 if ($detail !== '' && $detail !== 'v2') {
     cli_error('--detail は v2 のみ指定できます。');
+}
+
+$thinking = trim($options['thinking']);
+if ($thinking !== '' && !in_array($thinking, ['low', 'medium', 'high'], true)) {
+    cli_error('--thinking は low / medium / high のみ指定できます。');
 }
 
 $rules = [];
@@ -143,7 +149,8 @@ foreach ($sources as $src) {
     $task->set_custom_data(
         ['jobid' => $newid, 'kc_profile' => $profile, 'kc_rules' => $rules]
         + ($prompt !== '' ? ['kc_prompt' => $prompt] : [])
-        + ($detail !== '' ? ['kc_detail' => $detail] : []));
+        + ($detail !== '' ? ['kc_detail' => $detail] : [])
+        + ($thinking !== '' ? ['kc_thinking' => $thinking] : []));
     \core\task\manager::queue_adhoc_task($task, true);
 }
 

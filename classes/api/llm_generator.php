@@ -664,6 +664,8 @@ SYS;
      * @param array $examples  Step 6 RAG: この問題に類似した過去の良問（rag_search::search()の結果）
      * @param string $mode  'early_exit'（既定）または'all_nodes'（KC診断版）。run()のモード引数を参照。
      * @param string $promptrules KC診断版のみ。'v2' で判定式のMaximaの注意書きをプロンプトに足す（実験用。空=既定）。
+     * @param string $thinking 思考レベル（'high' など。空=指定しない）。2026-12-01 から gemini-2.5-flash が思考をしない gemini-3.5-flash-lite に
+     *                         自動で振り替えられたため、実験用に generationConfig.thinkingConfig.thinkingLevel を指定できるようにした。
      * @return array [xml, cot]
      *
      * public: run() が全問一括生成に使うほか、呼び出し元タスク（KC診断版）が
@@ -671,7 +673,7 @@ SYS;
      */
     public function generate_one(
         string $api_key, array $problem, int $num, array $wronganswers, string $name = '', string $lasterror = '',
-        array $examples = [], string $mode = 'early_exit', string $promptrules = ''
+        array $examples = [], string $mode = 'early_exit', string $promptrules = '', string $thinking = ''
     ): array {
         $qtype     = $problem['question_type'] ?? 'other';
         $variables = $problem['variables']     ?? ['x'];
@@ -726,7 +728,8 @@ SYS;
         $body = json_encode([
             'system_instruction' => ['parts' => [['text' => self::build_system($mode, $promptrules)]]],
             'contents'           => [['parts' => [['text' => $user_msg]]]],
-            'generationConfig'   => ['temperature' => 0.1],
+            'generationConfig'   => ['temperature' => 0.1]
+                + ($thinking !== '' ? ['thinkingConfig' => ['thinkingLevel' => $thinking]] : []),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         $url = self::ENDPOINT . '?key=' . urlencode($api_key);
